@@ -9,7 +9,24 @@ Singleton {
 
     property var activeNotifications: []
     property var historyEntries: []
+    property var hoveredPopup: null
     readonly property int unreadCount: historyEntries.filter(e => !e.read).length
+
+    Instantiator {
+        model: ScriptModel {
+            values: root.activeNotifications
+            comparisonMode: ObjectComparison.Identity
+        }
+
+        delegate: Timer {
+            required property Notification modelData
+
+            interval: modelData.expireTimeout > 0 ? modelData.expireTimeout : 5000
+            running: modelData.tracked && modelData.urgency !== NotificationUrgency.Critical
+                && modelData.expireTimeout !== 0 && root.hoveredPopup !== modelData
+            onTriggered: modelData.expire()
+        }
+    }
 
     NotificationServer {
         id: server
@@ -78,8 +95,8 @@ Singleton {
         root.saveHistory()
     }
 
-    function dismissEntry(id) {
-        root.historyEntries = root.historyEntries.filter(e => e.id !== id)
+    function dismissEntry(index) {
+        root.historyEntries = root.historyEntries.filter((_, row) => row !== index)
         root.saveHistory()
     }
 }

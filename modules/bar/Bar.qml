@@ -14,9 +14,8 @@ PanelWindow {
   }
 
   color: Theme.backgroundColor
-  exclusionMode: ExclusionMode.Ignore
-
-  screen: Quickshell.screens.reduce((a, b) => a.x > b.x ? a : b)
+  exclusionMode: Qt.platform.pluginName === "xcb" && Quickshell.screens.length > 1
+    ? ExclusionMode.Ignore : ExclusionMode.Auto
 
   implicitWidth: Theme.barWidth
 
@@ -37,11 +36,14 @@ PanelWindow {
     anchors {
       top: icon.bottom
       topMargin: 10
+      bottom: notificationTray.top
+      bottomMargin: 10
       horizontalCenter: parent.horizontalCenter
     }
   }
 
   NotificationTray {
+    id: notificationTray
     anchors {
       bottom: clock.top
       bottomMargin: 10

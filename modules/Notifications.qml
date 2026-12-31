@@ -1,155 +1,131 @@
 import QtQuick
-import QtQuick.Layouts
 import QtQuick.Controls
+import QtQuick.Layouts
 import Quickshell
-import Quickshell.Widgets
-import Quickshell.Services.Notifications
 import qs.config
 import qs.services
 
 PanelWindow {
     id: root
 
-    property int popupWidth: 340
-    property int sidebarWidth: Theme.barWidth
-    property int topMargin: 8
-    property int itemSpacing: 8
-    property int defaultTimeout: 5000
-
-  screen: Quickshell.screens.reduce((a, b) => a.x > b.x ? a : b)
-
     anchors { top: true; right: true }
-    margins { top: root.topMargin; right: root.sidebarWidth + 8 }
-    implicitWidth: root.popupWidth
+    margins { top: 10; right: Theme.barWidth + Theme.popupGap }
+    implicitWidth: Math.max(1, Math.min(360, (screen?.width ?? 0) - margins.right - 8))
     implicitHeight: popupColumn.implicitHeight
+    visible: NotificationService.activeNotifications.length > 0
     color: "transparent"
-    exclusiveZone: 0
+    exclusionMode: ExclusionMode.Ignore
 
-    ColumnLayout {
+    Column {
         id: popupColumn
-        width: root.popupWidth
-        spacing: root.itemSpacing
+        width: root.implicitWidth
+        spacing: 6
+
+        move: Transition {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { property: "y"; duration: Theme.enterMotion; easing.type: Easing.OutCubic }
+        }
 
         Repeater {
-            model: NotificationService.activeNotifications.slice(-3).reverse()
+            model: ScriptModel {
+                values: NotificationService.activeNotifications.slice(-3).reverse()
+                comparisonMode: ObjectComparison.Identity
+            }
 
-            delegate: Item {
+            delegate: NotificationCard {
                 id: card
                 required property var modelData
 
-                readonly property var notif: modelData
-                readonly property bool critical: notif.urgency === NotificationUrgency.Critical
+                entry: modelData
+                width: popupColumn.width
+                onDismissed: entry.dismiss()
 
-                Layout.fillWidth: true
-                implicitHeight: cardLayout.implicitHeight + 20
-
-                Timer {
-                    running: !card.critical
-                    interval: card.notif.expireTimeout > 0 ? card.notif.expireTimeout : root.defaultTimeout
-                    onTriggered: card.notif.expire()
+                HoverHandler {
+                    onHoveredChanged: {
+                        if (hovered)
+                            NotificationService.hoveredPopup = card.entry
+                        else if (NotificationService.hoveredPopup === card.entry)
+                            NotificationService.hoveredPopup = null
+                    }
                 }
 
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 10
-                    color: Theme.backgroundColor
-                    border.width: card.critical ? 2 : 0
-                    border.color: Theme.accentColor
+                Component.onDestruction: {
+                    if (NotificationService.hoveredPopup === entry)
+                        NotificationService.hoveredPopup = null
                 }
 
-                ColumnLayout {
-                    id: cardLayout
-                    anchors.fill: parent
-                    anchors.margins: 10
+                transform: Translate { id: slide }
+                ParallelAnimation {
+                    running: true
+                    NumberAnimation {
+                        target: card
+                        property: "opacity"
+                        from: 0
+                        to: 1
+                        duration: Theme.enterMotion
+                        easing.type: Easing.OutCubic
+                    }
+                    NumberAnimation {
+                        target: slide
+                        property: "x"
+                        from: Theme.reducedMotion ? 0 : 6
+                        to: 0
+                        duration: Theme.enterMotion
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Flow {
+                    id: actions
+                    visible: card.entry.actions.length > 0
+                    Layout.fillWidth: true
                     spacing: 6
 
-                    RowLayout {
-                        spacing: 8
+                    Repeater {
+                        model: card.entry.actions
 
-                        IconImage {
-                            implicitSize: 24
-                            source: Quickshell.iconPath(card.notif.appIcon, "dialog-information")
-                        }
+                        delegate: AbstractButton {
+                            id: action
+                            required property var modelData
 
-                        Text {
-                            Layout.fillWidth: true
-                            text: card.notif.summary
-                            color: Theme.textColor
-                            font.bold: true
-                            font.pixelSize: 13
-                            elide: Text.ElideRight
-                        }
+                            width: Math.min(implicitWidth, actions.width)
+                            implicitWidth: actionLabel.implicitWidth + 16
+                            implicitHeight: 28
+                            leftPadding: 8
+                            rightPadding: 8
+                            hoverEnabled: true
+                            text: modelData.text
+                            onClicked: modelData.invoke()
 
-                        Text {
-                            text: "\u2715"
-                            color: Theme.textColor
-                            font.pixelSize: 12
+                            background: Rectangle {
+                                radius: 8
+                                color: action.hovered || action.down ? Theme.textColor : Theme.accentColor
+                                border.width: action.visualFocus ? 1 : 0
+                                border.color: Theme.backgroundColor
+                            }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                anchors.margins: -6
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: card.notif.dismiss()
+                            contentItem: Text {
+                                id: actionLabel
+                                text: action.text
+                                textFormat: Text.PlainText
+                                elide: Text.ElideRight
+                                verticalAlignment: Text.AlignVCenter
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: Theme.backgroundColor
                             }
                         }
                     }
+                }
 
-                    Text {
-                        visible: card.notif.body.length > 0
-                        Layout.fillWidth: true
-                        text: card.notif.body
-                        color: Theme.textColor
-                        opacity: 0.85
-                        font.pixelSize: 12
-                        wrapMode: Text.WordWrap
-                        maximumLineCount: 4
-                        elide: Text.ElideRight
-                    }
-
-                    RowLayout {
-                        visible: card.notif.actions.length > 0
-                        spacing: 6
-
-                        Repeater {
-                            model: card.notif.actions
-
-                            delegate: Rectangle {
-                                required property var modelData
-
-                                radius: 6
-                                color: Theme.accentColor
-                                implicitWidth: actionLabel.implicitWidth + 16
-                                implicitHeight: actionLabel.implicitHeight + 8
-
-                                Text {
-                                    id: actionLabel
-                                    anchors.centerIn: parent
-                                    text: modelData.text
-                                    color: Theme.backgroundColor
-                                    font.pixelSize: 11
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: modelData.invoke()
-                                }
-                            }
-                        }
-                    }
-
-                    RowLayout {
-                        visible: card.notif.hasInlineReply
-                        spacing: 6
-
-                        TextField {
-                            id: replyField
-                            Layout.fillWidth: true
-                            placeholderText: card.notif.inlineReplyPlaceholder
-                            onAccepted: {
-                                card.notif.sendInlineReply(text)
-                                text = ""
-                            }
+                TextField {
+                    visible: card.entry.hasInlineReply
+                    Layout.fillWidth: true
+                    placeholderText: card.entry.inlineReplyPlaceholder || "Reply"
+                    onAccepted: {
+                        if (text.length > 0) {
+                            card.entry.sendInlineReply(text)
+                            clear()
                         }
                     }
                 }

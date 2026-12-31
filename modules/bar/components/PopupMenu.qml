@@ -7,9 +7,9 @@ Item {
   required property Item anchorItem
   property bool menuVisible: false
   property alias grabFocus: popup.grabFocus
-  property int gap: 12
-  property real cornerRadius: 8
-  property real padding: 8
+  property int gap: Theme.popupGap
+  property real cornerRadius: Theme.popupRadius
+  property real padding: 10
   signal closeRequested()
   default property alias content: contentRow.data
 
@@ -26,10 +26,10 @@ Item {
   PanelWindow {
     id: catcher
     visible: root.menuVisible
-    exclusiveZone: 0
+    exclusionMode: ExclusionMode.Ignore
     color: "transparent"
     anchors { top: true; bottom: true; left: true; right: true }
-    screen: Quickshell.screens.reduce((a, b) => a.x > b.x ? a : b)
+    screen: root.anchorItem.QsWindow.window?.screen ?? null
     margins.right: Theme.barWidth
 
     MouseArea {
@@ -39,26 +39,49 @@ Item {
   }
   PopupWindow {
     id: popup
-    visible: root.menuVisible
-    anchor.item: root.anchorItem
+    visible: root.menuVisible || (!grabFocus && popupContent.opacity > 0)
+    anchor.window: root.anchorItem.QsWindow.window
     anchor.edges: Edges.Left
     anchor.gravity: Edges.Left
     anchor.rect.x: -root.gap
-    anchor.rect.y: root.anchorItem.height
+    anchor.onAnchoring: {
+      const center = root.anchorItem.mapToItem(anchor.window.contentItem, 0, root.anchorItem.height / 2)
+      anchor.rect.y = Math.round(center.y)
+    }
     implicitWidth: contentRow.implicitWidth + root.padding * 2
     implicitHeight: contentRow.implicitHeight + root.padding * 2
     color: "transparent"
+
+    onVisibleChanged: {
+      if (!visible && root.menuVisible)
+        root.menuVisible = false
+    }
+
     Rectangle {
       id: popupContent
       anchors.fill: parent
       color: Theme.backgroundColor
-      topLeftRadius: root.cornerRadius
-      bottomLeftRadius: root.cornerRadius
-      topRightRadius: 0
-      bottomRightRadius: 0
+      radius: root.cornerRadius
+      opacity: root.menuVisible ? 1 : 0
+      scale: root.menuVisible || Theme.reducedMotion ? 1 : 0.98
+      transformOrigin: Item.Right
+      enabled: root.menuVisible
 
       focus: true
       Keys.onEscapePressed: root.menuVisible = false
+
+      Behavior on opacity {
+        NumberAnimation {
+          duration: root.menuVisible ? Theme.enterMotion : Theme.fastMotion
+          easing.type: Easing.OutCubic
+        }
+      }
+      Behavior on scale {
+        NumberAnimation {
+          duration: root.menuVisible ? Theme.enterMotion : Theme.fastMotion
+          easing.type: Easing.OutCubic
+        }
+      }
 
       Row {
         id: contentRow

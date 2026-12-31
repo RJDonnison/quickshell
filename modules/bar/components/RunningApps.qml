@@ -1,21 +1,18 @@
 import QtQuick
-import QtQuick.Layouts
+import QtQuick.Controls
 import org.kde.taskmanager as TaskManager
 import org.kde.kirigami as Kirigami
 import qs.config
 
-Item {
+Flickable {
     id: root
 
-    property int iconSize: 28
-    property int cellPadding: 6
-    property int itemSpacing: 6
-    property color hoverColor: Theme.foregroundColor
-    property color activeAccent: Theme.accentColor
-    property color badgeColor: Theme.accentColor
-
-    implicitWidth: iconSize + cellPadding * 2
-    implicitHeight: column.implicitHeight
+    width: 40
+    contentWidth: width
+    contentHeight: tasksColumn.implicitHeight
+    flickableDirection: Flickable.VerticalFlick
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
 
     // KWin's task model includes both native Wayland and XWayland windows.
     TaskManager.TasksModel {
@@ -44,66 +41,69 @@ Item {
         tasks.requestActivate(tasks.makeModelIndex(row, next));
     }
 
-    ColumnLayout {
-        id: column
-        anchors.horizontalCenter: parent.horizontalCenter
-        spacing: root.itemSpacing
+    Column {
+        id: tasksColumn
+        width: root.width
+        spacing: 6
+
+        move: Transition {
+            enabled: !Theme.reducedMotion
+            NumberAnimation { property: "y"; duration: Theme.enterMotion; easing.type: Easing.OutCubic }
+        }
 
         Repeater {
+            id: taskRepeater
             model: tasks
 
-            delegate: Item {
+            delegate: AbstractButton {
                 id: cell
                 required property int index
                 required property var model
 
-                Layout.alignment: Qt.AlignHCenter
-                implicitWidth: root.iconSize + root.cellPadding * 2
-                implicitHeight: root.iconSize + root.cellPadding * 2
+                width: root.width
+                height: width
+                padding: 0
+                hoverEnabled: true
+                text: model.display ?? "Application"
+                Accessible.name: model.IsGroupParent ? text + ", " + model.ChildCount + " windows" : text
+                onClicked: root.activateTask(index, model.IsGroupParent)
 
-                Rectangle {
-                    visible: cell.model.IsActive
-                    width: 3
-                    radius: 2
-                    color: root.activeAccent
-                    anchors.left: parent.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    height: parent.height * 0.6
-                }
-
-                Rectangle {
-                    anchors.fill: parent
+                background: Rectangle {
                     radius: 8
-                    color: mouseArea.containsMouse ? root.hoverColor : "transparent"
-                    Behavior on color { ColorAnimation { duration: 120 } }
+                    color: cell.hovered || cell.down || cell.visualFocus ? Theme.foregroundColor : "transparent"
+                    Behavior on color { ColorAnimation { duration: Theme.fastMotion } }
                 }
 
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    width: root.iconSize
-                    height: root.iconSize
-                    source: cell.model.decoration
-                    fallback: "application-x-executable"
-                }
+                contentItem: Item {
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 3
+                        height: parent.height * 0.6
+                        radius: 2
+                        color: Theme.accentColor
+                        opacity: cell.model.IsActive ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Theme.fastMotion } }
+                    }
 
-                Rectangle {
-                    visible: cell.model.IsGroupParent
-                    width: 6
-                    height: 6
-                    radius: 3
-                    color: root.badgeColor
-                    anchors.right: parent.right
-                    anchors.bottom: parent.bottom
-                    anchors.rightMargin: 4
-                    anchors.bottomMargin: 4
-                }
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        width: 28
+                        height: 28
+                        source: cell.model.decoration
+                        fallback: "application-x-executable"
+                    }
 
-                MouseArea {
-                    id: mouseArea
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.activateTask(cell.index, cell.model.IsGroupParent)
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.margins: 4
+                        visible: cell.model.IsGroupParent
+                        width: 6
+                        height: 6
+                        radius: 3
+                        color: Theme.accentColor
+                    }
                 }
             }
         }
