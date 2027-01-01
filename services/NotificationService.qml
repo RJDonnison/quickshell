@@ -11,6 +11,13 @@ Singleton {
     property var historyEntries: []
     property var hoveredPopup: null
     readonly property int unreadCount: historyEntries.filter(e => !e.read).length
+    readonly property var passiveCategories: [
+        "device.added",
+        "device.removed",
+        "presence.online",
+        "presence.offline",
+        "transfer.progress"
+    ]
 
     Instantiator {
         model: ScriptModel {
@@ -41,19 +48,22 @@ Singleton {
             notif.tracked = true
             root.activeNotifications = [...root.activeNotifications, notif]
 
-            const entry = {
-                id: notif.id,
-                appName: notif.appName,
-                appIcon: notif.appIcon,
-                summary: notif.summary,
-                body: notif.body,
-                image: notif.image,
-                urgency: notif.urgency,
-                timestamp: Date.now(),
-                read: false
+            if (root.needsAttention(notif)) {
+                const entry = {
+                    id: notif.id,
+                    appName: notif.appName,
+                    appIcon: notif.appIcon,
+                    summary: notif.summary,
+                    body: notif.body,
+                    image: notif.image,
+                    urgency: notif.urgency,
+                    timestamp: Date.now(),
+                    read: false,
+                    attention: true
+                }
+                root.historyEntries = [entry, ...root.historyEntries].slice(0, 100)
+                root.saveHistory()
             }
-            root.historyEntries = [entry, ...root.historyEntries].slice(0, 100)
-            root.saveHistory()
 
             notif.closed.connect(function (reason) {
                 root.activeNotifications = root.activeNotifications.filter(n => n !== notif)
@@ -70,12 +80,45 @@ Singleton {
 
     Component.onCompleted: root.loadHistory()
 
+    function needsAttention(notif) {
+        if (!notif)
+            return false
+
+        if (notif.urgency === NotificationUrgency.Critical)
+            return true
+
+        const hints = notif.hints || {}
+        if (notif.transient || hints.transient === true || hints.transient === 1)
+            return false
+
+        if (hints["x-canonical-private-synchronous"] || hints.synchronous)
+            return false
+
+        const category = typeof hints.category === "string" ? hints.category.toLowerCase() : ""
+        if (root.passiveCategories.includes(category))
+            return false
+
+        if (notif.resident || notif.hasInlineReply || notif.expireTimeout === 0)
+            return true
+
+        return notif.urgency === NotificationUrgency.Normal
+    }
+
     function loadHistory() {
         try {
             const raw = historyFile.text()
             if (raw && raw.length > 0) {
-                root.historyEntries = JSON.parse(raw)
+                const parsed = JSON.parse(raw)
+                if (Array.isArray(parsed)) {
+                    const filtered = parsed.filter(e => e && (e.attention === true
+                        || (e.attention === undefined && e.urgency !== NotificationUrgency.Low)))
+                    root.historyEntries = filtered
+                    if (filtered.length !== parsed.length)
+                        root.saveHistory()
+                    return
+                }
             }
+            root.historyEntries = []
         } catch (e) {
             root.historyEntries = []
         }

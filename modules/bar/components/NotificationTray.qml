@@ -149,7 +149,7 @@ AbstractButton {
                         visible: NotificationService.historyEntries.length === 0
                         verticalAlignment: Text.AlignVCenter
                         horizontalAlignment: Text.AlignHCenter
-                        text: "No notifications yet"
+                        text: "Nothing needs attention"
                         color: Theme.textColor
                         font.pixelSize: 13
                     }
