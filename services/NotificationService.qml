@@ -52,6 +52,7 @@ Singleton {
                 const entry = {
                     id: notif.id,
                     appName: notif.appName,
+                    desktopEntry: notif.desktopEntry,
                     appIcon: notif.appIcon,
                     summary: notif.summary,
                     body: notif.body,
@@ -136,6 +137,23 @@ Singleton {
     function markAllRead() {
         root.historyEntries = root.historyEntries.map(e => Object.assign({}, e, { read: true }))
         root.saveHistory()
+    }
+
+    function resolveForApp(appId, appName) {
+        const id = (appId || "").trim().toLowerCase().replace(/\.desktop$/, "")
+        const name = (appName || "").trim().toLowerCase()
+        const remaining = root.historyEntries.filter(entry => {
+            const desktopEntry = (entry.desktopEntry || "").trim().toLowerCase().replace(/\.desktop$/, "")
+            if (desktopEntry)
+                return desktopEntry !== id
+
+            const sender = (entry.appName || "").trim().toLowerCase()
+            return !sender || (sender !== name && sender !== id)
+        })
+        if (remaining.length !== root.historyEntries.length) {
+            root.historyEntries = remaining
+            root.saveHistory()
+        }
     }
 
     function dismissEntry(index) {

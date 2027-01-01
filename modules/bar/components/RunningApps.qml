@@ -3,6 +3,7 @@ import QtQuick.Controls
 import org.kde.taskmanager as TaskManager
 import org.kde.kirigami as Kirigami
 import qs.config
+import qs.services
 
 Flickable {
     id: root
@@ -20,6 +21,13 @@ Flickable {
         groupMode: TaskManager.TasksModel.GroupApplications
         groupingWindowTasksThreshold: -1
         sortMode: TaskManager.TasksModel.SortManual
+
+        onActiveTaskChanged: {
+            const appId = tasks.data(tasks.activeTask, TaskManager.AbstractTasksModel.AppId);
+            const appName = tasks.data(tasks.activeTask, TaskManager.AbstractTasksModel.AppName);
+            if (appId || appName)
+                NotificationService.resolveForApp(appId, appName);
+        }
     }
 
     function activateTask(row, grouped) {
