@@ -8,7 +8,7 @@ import qs.services
 Flickable {
     id: root
 
-    width: 40
+    width: 36
     contentWidth: width
     contentHeight: tasksColumn.implicitHeight
     flickableDirection: Flickable.VerticalFlick
@@ -22,17 +22,22 @@ Flickable {
         groupingWindowTasksThreshold: -1
         sortMode: TaskManager.TasksModel.SortManual
 
-        onActiveTaskChanged: {
-            const appId = tasks.data(tasks.activeTask, TaskManager.AbstractTasksModel.AppId);
-            const appName = tasks.data(tasks.activeTask, TaskManager.AbstractTasksModel.AppName);
-            if (appId || appName)
-                NotificationService.resolveForApp(appId, appName);
-        }
+        onActiveTaskChanged: root.resolveTask(tasks.activeTask)
+    }
+
+    function resolveTask(index) {
+        const appId = tasks.data(index, TaskManager.AbstractTasksModel.AppId);
+        const appName = tasks.data(index, TaskManager.AbstractTasksModel.AppName);
+        const launcherUrl = tasks.data(index, TaskManager.AbstractTasksModel.LauncherUrlWithoutIcon);
+        if (appId || appName || launcherUrl)
+            NotificationService.resolveForApp(appId, appName, launcherUrl);
     }
 
     function activateTask(row, grouped) {
         if (!grouped) {
-            tasks.requestActivate(tasks.makeModelIndex(row));
+            const index = tasks.makeModelIndex(row);
+            tasks.requestActivate(index);
+            root.resolveTask(index);
             return;
         }
 
@@ -46,7 +51,9 @@ Flickable {
                 break;
             }
         }
-        tasks.requestActivate(tasks.makeModelIndex(row, next));
+        const target = tasks.makeModelIndex(row, next);
+        tasks.requestActivate(target);
+        root.resolveTask(target);
     }
 
     Column {
@@ -56,7 +63,7 @@ Flickable {
 
         move: Transition {
             enabled: !Theme.reducedMotion
-            NumberAnimation { property: "y"; duration: Theme.enterMotion; easing.type: Easing.OutCubic }
+            NumberAnimation { property: "y"; duration: Theme.enterMotion; easing.type: Theme.enterCurve }
         }
 
         Repeater {
@@ -77,8 +84,13 @@ Flickable {
                 onClicked: root.activateTask(index, model.IsGroupParent)
 
                 background: Rectangle {
-                    radius: 8
-                    color: cell.hovered || cell.down || cell.visualFocus ? Theme.foregroundColor : "transparent"
+                    radius: Theme.cardRadius
+                    color: cell.down ? Theme.surfacePressed
+                        : cell.hovered ? Theme.surfaceHover
+                        : cell.model.IsActive ? Theme.surfaceElevated
+                        : "transparent"
+                    border.width: cell.visualFocus ? 1 : 0
+                    border.color: Theme.focusOutline
                     Behavior on color { ColorAnimation { duration: Theme.fastMotion } }
                 }
 
@@ -87,7 +99,7 @@ Flickable {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         width: 3
-                        height: parent.height * 0.6
+                        height: 16
                         radius: 2
                         color: Theme.accentColor
                         opacity: cell.model.IsActive ? 1 : 0
@@ -96,8 +108,8 @@ Flickable {
 
                     Kirigami.Icon {
                         anchors.centerIn: parent
-                        width: 28
-                        height: 28
+                        width: 24
+                        height: 24
                         source: cell.model.decoration
                         fallback: "application-x-executable"
                     }
@@ -107,8 +119,8 @@ Flickable {
                         anchors.bottom: parent.bottom
                         anchors.margins: 4
                         visible: cell.model.IsGroupParent
-                        width: 6
-                        height: 6
+                        width: 5
+                        height: 5
                         radius: 3
                         color: Theme.accentColor
                     }

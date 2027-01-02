@@ -1,16 +1,23 @@
 import QtQuick
 import qs.config
+import qs.services
 
 Item {
     id: root
 
     property int weekStartDay: 1
     property int cellSize: 32
-    property int gridSpacing: 2
+    property int gridSpacing: 3
+    readonly property int panelPadding: 8
 
-    property var today: new Date()
-    property int viewYear: today.getFullYear()
-    property int viewMonth: today.getMonth()
+    // Reuse Time's shared SystemClock and split to date parts so the grid only rebuilds at midnight.
+    readonly property int todayYear: Time.date.getFullYear()
+    readonly property int todayMonth: Time.date.getMonth()
+    readonly property int todayDay: Time.date.getDate()
+    property int viewYear: todayYear
+    property int viewMonth: todayMonth
+    property var selectedDate: null
+    readonly property bool viewingTodayMonth: viewYear === todayYear && viewMonth === todayMonth
 
     readonly property var monthNames: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
     readonly property var dayLabels: {
@@ -20,16 +27,27 @@ Item {
 
     property var gridCells: buildGrid()
 
-    implicitWidth: root.cellSize * 7 + root.gridSpacing * 6
+    implicitWidth: root.cellSize * 7 + root.gridSpacing * 6 + root.panelPadding * 2
     implicitHeight: content.implicitHeight
 
-    Timer {
-        interval: 60000
-        running: true
-        repeat: true
-        onTriggered: root.today = new Date()
+    function isSelected(cell) {
+        return root.selectedDate !== null
+            && cell.year === root.selectedDate.year
+            && cell.month === root.selectedDate.month
+            && cell.day === root.selectedDate.day
     }
 
+    function selectCell(cell) {
+        if (isSelected(cell)) {
+            root.selectedDate = null
+            return
+        }
+        root.selectedDate = { year: cell.year, month: cell.month, day: cell.day }
+        if (!cell.isCurrentMonth) {
+            root.viewYear = cell.year
+            root.viewMonth = cell.month
+        }
+    }
     function buildGrid() {
         const firstOfMonth = new Date(root.viewYear, root.viewMonth, 1)
         const startOffset = (firstOfMonth.getDay() - root.weekStartDay + 7) % 7
@@ -40,11 +58,13 @@ Item {
             const d = new Date(gridStart)
             d.setDate(gridStart.getDate() + i)
             cells.push({
+                year: d.getFullYear(),
+                month: d.getMonth(),
                 day: d.getDate(),
                 isCurrentMonth: d.getMonth() === root.viewMonth,
-                isToday: d.getFullYear() === root.today.getFullYear() &&
-                         d.getMonth() === root.today.getMonth() &&
-                         d.getDate() === root.today.getDate()
+                isToday: d.getFullYear() === root.todayYear &&
+                         d.getMonth() === root.todayMonth &&
+                         d.getDate() === root.todayDay
             })
         }
         return cells
@@ -69,111 +89,205 @@ Item {
     }
 
     function goToToday() {
-        root.viewYear = root.today.getFullYear()
-        root.viewMonth = root.today.getMonth()
+        root.viewYear = root.todayYear
+        root.viewMonth = root.todayMonth
+        root.selectedDate = null
     }
 
     Column {
         id: content
         width: parent.width
-        spacing: 8
+        spacing: 10
 
-        Row {
+        Item {
             id: header
             width: parent.width
-            height: 24
+            height: 30
 
-            Text {
-                width: 24
-                height: 24
-                text: "\u2039"
-                color: Theme.textColor
-                font.pixelSize: 16
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+            Rectangle {
+                id: prevBtn
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
+                radius: Theme.controlRadius
+                color: prevMouse.pressed ? Theme.surfacePressed
+                    : prevMouse.containsMouse ? Theme.surfaceHover
+                    : Theme.surfaceInteractive
+                Behavior on color { ColorAnimation { duration: Theme.fastMotion } }
+
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    icon: "chevron_left"
+                    size: 18
+                    color: Theme.textColor
+                }
 
                 MouseArea {
+                    id: prevMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.previousMonth()
                 }
             }
 
-            Text {
-                width: parent.width - 48
-                height: 24
-                text: root.monthNames[root.viewMonth] + " " + root.viewYear
-                color: Theme.textColor
-                font.bold: true
-                font.pixelSize: 13
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+            Rectangle {
+                anchors.left: prevBtn.right
+                anchors.right: nextBtn.left
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                anchors.verticalCenter: parent.verticalCenter
+                height: 28
+                radius: Theme.controlRadius
+                color: titleMouse.pressed ? Theme.surfacePressed
+                    : titleMouse.containsMouse ? Theme.surfaceHover
+                    : "transparent"
+                Behavior on color { ColorAnimation { duration: Theme.fastMotion } }
+
+                Row {
+                    anchors.centerIn: parent
+                    spacing: 6
+
+                    Text {
+                        text: root.monthNames[root.viewMonth] + " " + root.viewYear
+                        color: Theme.textColor
+                        font.pixelSize: Theme.textTitle
+                        font.weight: Theme.weightTitle
+                    }
+
+                    Rectangle {
+                        visible: !root.viewingTodayMonth
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 5
+                        height: 5
+                        radius: 3
+                        color: Theme.accentColor
+                    }
+                }
 
                 MouseArea {
+                    id: titleMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.goToToday()
                 }
             }
 
-            Text {
-                width: 24
-                height: 24
-                text: "\u203a"
-                color: Theme.textColor
-                font.pixelSize: 16
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
+            Rectangle {
+                id: nextBtn
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 28
+                height: 28
+                radius: Theme.controlRadius
+                color: nextMouse.pressed ? Theme.surfacePressed
+                    : nextMouse.containsMouse ? Theme.surfaceHover
+                    : Theme.surfaceInteractive
+                Behavior on color { ColorAnimation { duration: Theme.fastMotion } }
+
+                MaterialIcon {
+                    anchors.centerIn: parent
+                    icon: "chevron_right"
+                    size: 18
+                    color: Theme.textColor
+                }
 
                 MouseArea {
+                    id: nextMouse
                     anchors.fill: parent
+                    hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onClicked: root.nextMonth()
                 }
             }
         }
 
-        Row {
-            id: weekdayRow
-            spacing: root.gridSpacing
+        Rectangle {
+            width: parent.width
+            implicitHeight: gridColumn.implicitHeight + root.panelPadding * 2
+            radius: Theme.cardRadius
+            color: Theme.surfaceElevated
 
-            Repeater {
-                model: root.dayLabels
-                delegate: Text {
-                    required property string modelData
-                    width: root.cellSize
-                    height: 20
-                    text: modelData
-                    color: Theme.textColor
-                    opacity: 0.6
-                    font.pixelSize: 11
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+            Column {
+                id: gridColumn
+                x: root.panelPadding
+                y: root.panelPadding
+                width: parent.width - root.panelPadding * 2
+                spacing: 6
+
+                Row {
+                    id: weekdayRow
+                    spacing: root.gridSpacing
+
+                    Repeater {
+                        model: root.dayLabels
+                        delegate: Text {
+                            required property string modelData
+                            width: root.cellSize
+                            height: 20
+                            text: modelData
+                            color: Theme.textMuted
+                            font.pixelSize: Theme.textCaption
+                            font.weight: Theme.weightTitle
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
                 }
-            }
-        }
 
-        Grid {
-            id: grid
-            columns: 7
-            spacing: root.gridSpacing
+                Rectangle {
+                    width: parent.width
+                    height: 1
+                    color: Theme.surfaceOutline
+                }
 
-            Repeater {
-                model: root.gridCells
-                delegate: Rectangle {
-                    required property var modelData
+                Grid {
+                    id: grid
+                    columns: 7
+                    spacing: root.gridSpacing
 
-                    width: root.cellSize
-                    height: root.cellSize
-                    radius: root.cellSize / 2
-                    color: modelData.isToday ? Theme.accentColor : "transparent"
+                    Repeater {
+                        model: root.gridCells
+                        delegate: Rectangle {
+                            id: dayCell
+                            required property var modelData
+                            readonly property bool selected: root.isSelected(modelData)
 
-                    Text {
-                        anchors.centerIn: parent
-                        text: modelData.day
-                        color: modelData.isToday ? Theme.backgroundColor : (modelData.isCurrentMonth ? Theme.textColor : Qt.rgba(Theme.textColor.r, Theme.textColor.g, Theme.textColor.b, 0.35))
-                        font.pixelSize: 12
-                        font.bold: modelData.isToday
+                            width: root.cellSize
+                            height: root.cellSize
+                            radius: root.cellSize / 2
+                            color: modelData.isToday ? Theme.accentColor
+                                : cellMouse.pressed ? Theme.surfacePressed
+                                : selected ? Theme.surfaceActive
+                                : cellMouse.containsMouse ? Theme.surfaceHover
+                                : "transparent"
+                            border.width: selected && !modelData.isToday ? 1 : 0
+                            border.color: Theme.accentColor
+                            Behavior on color { ColorAnimation { duration: Theme.fastMotion } }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: dayCell.modelData.day
+                                color: dayCell.modelData.isToday ? Theme.textOnAccent
+                                    : dayCell.selected ? Theme.accentColor
+                                    : dayCell.modelData.isCurrentMonth ? Theme.textColor
+                                    : Theme.textSubtle
+                                font.pixelSize: Theme.textMeta
+                                font.weight: dayCell.modelData.isToday || dayCell.selected
+                                    ? Theme.weightTitle
+                                    : (dayCell.modelData.isCurrentMonth ? Theme.weightMedium : Theme.weightBody)
+                            }
+
+                            MouseArea {
+                                id: cellMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.selectCell(dayCell.modelData)
+                            }
+                        }
                     }
                 }
             }

@@ -1,9 +1,7 @@
 import Quickshell
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
-import Quickshell.Io
-import QtQuick
-import Quickshell.Widgets
 import Quickshell.Bluetooth as QsBt
 import qs.config
 import qs.utils
@@ -11,99 +9,148 @@ import qs.services
 
 Item {
   id: root
-  implicitWidth: icon.implicitWidth
-  implicitHeight: icon.implicitHeight
-  MaterialIcon {
-    id: icon
-    icon: Icons.getBluetoothIcon(Bluetooth.connected, Bluetooth.enabled)
-    size: 22
+  implicitWidth: 28
+  implicitHeight: 28
+
+  Rectangle {
+    id: trigger
+    anchors.fill: parent
+    radius: width / 2
+    color: triggerMouse.pressed ? Theme.surfacePressed
+      : popup.menuVisible ? Theme.surfaceActive
+      : triggerMouse.containsMouse ? Theme.surfaceHover
+      : "transparent"
+    Behavior on color { ColorAnimation { duration: Theme.microMotion } }
+
+    MaterialIcon {
+      id: icon
+      anchors.centerIn: parent
+      icon: Icons.getBluetoothIcon(Bluetooth.connected, Bluetooth.enabled)
+      size: Theme.barIconSize
+      color: popup.menuVisible ? Theme.accentColor : Theme.textColor
+      scale: Theme.reducedMotion ? 1 : (triggerMouse.pressed ? 0.88 : triggerMouse.containsMouse ? 1.08 : 1.0)
+      Behavior on color { ColorAnimation { duration: Theme.microMotion } }
+      Behavior on scale { NumberAnimation { duration: Theme.microMotion; easing.type: Theme.enterCurve } }
+    }
+
     MouseArea {
+      id: triggerMouse
       anchors.fill: parent
+      hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: popup.menuVisible = !popup.menuVisible
     }
   }
+
   PopupMenu {
     id: popup
-    anchorItem: icon
-    onCloseRequested: menuVisible = false
+    anchorItem: trigger
     Column {
+      width: 232
       spacing: 10
-      padding: 6
+
       Item {
-        width: 200
-        height: 22
+        width: parent.width
+        height: 24
+
         Text {
           text: "Bluetooth"
           color: Theme.textColor
-          font.pixelSize: 14
+          font.pixelSize: Theme.textTitle
+          font.weight: Theme.weightTitle
           anchors.verticalCenter: parent.verticalCenter
           anchors.left: parent.left
         }
+
         Rectangle {
           id: toggle
-          width: 40
-          height: 22
-          radius: 11
+          width: 34
+          height: 18
+          radius: 9
           anchors.verticalCenter: parent.verticalCenter
           anchors.right: parent.right
-          color: Bluetooth.enabled ? Theme.textColor : Theme.foregroundColor
+          color: Bluetooth.enabled ? Theme.accentColor
+            : toggleMouse.containsMouse ? Theme.surfaceHover : Theme.surfaceInteractive
+          Behavior on color { ColorAnimation { duration: Theme.microMotion } }
           Rectangle {
-            width: 18
-            height: 18
-            radius: 9
-            color: Theme.backgroundColor
+            width: 12
+            height: 12
+            radius: 6
+            color: Bluetooth.enabled ? Theme.textOnAccent : Theme.textColor
             y: (parent.height - height) / 2
-            x: Bluetooth.enabled ? parent.width - width - 1 : 1
-            Behavior on x { NumberAnimation { duration: 120 } }
+            x: Bluetooth.enabled ? parent.width - width - 3 : 3
+            Behavior on x { NumberAnimation { duration: Theme.fastMotion; easing.type: Theme.enterCurve } }
           }
+
           MouseArea {
+            id: toggleMouse
             anchors.fill: parent
+            hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: Bluetooth.toggleEnabled()
           }
         }
       }
+
       Column {
-        width: 200
+        width: parent.width
         spacing: 4
         visible: Bluetooth.enabled
-        Repeater {
-          model: Bluetooth.knownDevices
-          Rectangle {
+
+        ListView {
+          width: parent.width
+          height: Math.max(0, Math.min(count * 40 - 4, 236, (trigger.QsWindow.window?.screen?.height ?? 600) - 100))
+          visible: count > 0
+          spacing: 4
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          model: popup.menuVisible && Bluetooth.enabled ? Bluetooth.knownDevices : []
+          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+          delegate: Rectangle {
             required property var modelData
-            width: 200
+            readonly property bool connected: modelData.state === QsBt.BluetoothDeviceState.Connected
+            width: ListView.view.width - 8
             height: 36
-            radius: 6
-            color: modelData.state === QsBt.BluetoothDeviceState.Connected
-                  ? Theme.foregroundColor
-                  : "transparent"
+            radius: Theme.controlRadius
+            color: rowMouse.pressed ? Theme.surfacePressed
+              : connected ? Theme.surfaceActive
+              : rowMouse.containsMouse ? Theme.surfaceHover
+              : "transparent"
+            Behavior on color { ColorAnimation { duration: Theme.microMotion } }
             RowLayout {
               anchors.fill: parent
-              anchors.leftMargin: 8
-              anchors.rightMargin: 8
+              anchors.leftMargin: 10
+              anchors.rightMargin: 10
               spacing: 8
+
               Text {
                 text: modelData.name
-                color: Theme.textColor
-                font.pixelSize: 13
+                color: connected ? Theme.accentColor : Theme.textColor
+                font.pixelSize: Theme.textBody
+                font.weight: connected ? Theme.weightMedium : Theme.weightBody
                 Layout.fillWidth: true
                 elide: Text.ElideRight
               }
+
               Text {
                 text: modelData.state === QsBt.BluetoothDeviceState.Connecting
                       || modelData.state === QsBt.BluetoothDeviceState.Disconnecting
                       ? "…"
-                      : (modelData.state === QsBt.BluetoothDeviceState.Connected ? "Connected" : "Connect")
-                color: Theme.textColor
-                font.pixelSize: 12
+                      : (connected ? "Connected" : "Connect")
+                color: connected ? Theme.accentColor : Theme.textMuted
+                font.pixelSize: Theme.textCaption
+                font.weight: Theme.weightMedium
               }
             }
+
             MouseArea {
+              id: rowMouse
               anchors.fill: parent
+              hoverEnabled: true
               cursorShape: Qt.PointingHandCursor
               onClicked: {
-                if (modelData.state === QsBt.BluetoothDeviceState.Connected)
+                if (connected)
                   modelData.disconnect()
                 else
                   modelData.connect()
@@ -111,12 +158,12 @@ Item {
             }
           }
         }
+
         Text {
           visible: Bluetooth.knownDevices.length === 0
           text: "No paired devices"
-          color: Theme.textColor
-          opacity: 0.6
-          font.pixelSize: 12
+          color: Theme.textMuted
+          font.pixelSize: Theme.textMeta
         }
       }
     }

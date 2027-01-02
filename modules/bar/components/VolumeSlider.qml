@@ -1,22 +1,41 @@
 import Quickshell
-import Quickshell.Io
 import QtQuick
-import Quickshell.Widgets
+import QtQuick.Controls
 import qs.config
 import qs.utils
 import qs.services
 
 Item {
   id: root
-  implicitWidth: icon.implicitWidth
-  implicitHeight: icon.implicitHeight
+  implicitWidth: 28
+  implicitHeight: 28
 
-  MaterialIcon {
-    id: icon
-    icon: Icons.getVolumeIcon(Volume.level, Volume.muted)
-    size: 26
+  Rectangle {
+    id: trigger
+    anchors.fill: parent
+    radius: width / 2
+    color: triggerMouse.pressed ? Theme.surfacePressed
+      : popup.menuVisible ? Theme.surfaceActive
+      : triggerMouse.containsMouse ? Theme.surfaceHover
+      : "transparent"
+    Behavior on color { ColorAnimation { duration: Theme.microMotion } }
+
+    MaterialIcon {
+      id: icon
+      anchors.centerIn: parent
+      icon: Icons.getVolumeIcon(Volume.level, Volume.muted)
+      size: Theme.barIconSize
+      color: popup.menuVisible ? Theme.accentColor
+        : Volume.muted ? Theme.textMuted : Theme.textColor
+      scale: Theme.reducedMotion ? 1 : (triggerMouse.pressed ? 0.88 : triggerMouse.containsMouse ? 1.08 : 1.0)
+      Behavior on color { ColorAnimation { duration: Theme.microMotion } }
+      Behavior on scale { NumberAnimation { duration: Theme.microMotion; easing.type: Theme.enterCurve } }
+    }
+
     MouseArea {
+      id: triggerMouse
       anchors.fill: parent
+      hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: {
         if (popup.menuVisible)
@@ -25,63 +44,78 @@ Item {
           popup.menuVisible = true
       }
     }
+
+    WheelHandler {
+      target: null
+      onWheel: event => {
+        if (event.angleDelta.y)
+          Volume.setVolume(Volume.level + event.angleDelta.y / 120 * 0.05)
+      }
+    }
   }
 
   PopupMenu {
     id: popup
-    anchorItem: icon
-    onCloseRequested: menuVisible = false
+    anchorItem: trigger
 
     Column {
       spacing: 10
-      padding: 6
 
-      Rectangle {
-        id: track
+      Slider {
+        id: slider
         anchors.horizontalCenter: parent.horizontalCenter
-        width: 6
+        width: 36
         height: 140
-        radius: 3
-        color: Theme.foregroundColor
+        padding: 0
+        orientation: Qt.Vertical
+        value: Volume.level
+        stepSize: 0.05
+        enabled: Volume.available
+        hoverEnabled: true
+        Accessible.name: "Volume"
+        onMoved: Volume.setVolume(value)
 
-        Rectangle {
-          id: fill
-          width: parent.width
-          radius: parent.radius
-          color: Theme.accentColor ?? Theme.textColor
-          height: track.height * Volume.level
-          anchors.bottom: parent.bottom
+        background: Rectangle {
+          x: (slider.width - width) / 2
+          width: 6
+          height: slider.height
+          radius: 3
+          color: Theme.surfaceInteractive
+
+          Rectangle {
+            width: parent.width
+            height: parent.height * slider.position
+            radius: parent.radius
+            color: Volume.muted ? Theme.textMuted : Theme.accentColor
+            anchors.bottom: parent.bottom
+          }
         }
 
-        Rectangle {
-          id: handle
+        handle: Rectangle {
           width: 14
           height: 14
           radius: 7
-          color: Theme.textColor
-          x: (track.width - width) / 2
-          y: Math.max(0, Math.min(track.height - height, track.height - fill.height - height / 2))
-        }
-
-        MouseArea {
-          anchors.fill: parent
-          onPressed: mouse => updateFromY(mouse.y)
-          onPositionChanged: mouse => { if (pressed) updateFromY(mouse.y) }
-
-          function updateFromY(y) {
-            const ratio = Math.max(0, Math.min(1, 1 - y / track.height))
-            Volume.setVolume(ratio)
-          }
+          color: !slider.enabled ? Theme.textSubtle
+            : slider.pressed ? Theme.accentColor : Theme.textColor
+          scale: Theme.reducedMotion ? 1 : (slider.pressed ? 1.18 : slider.hovered ? 1.08 : 1.0)
+          border.width: slider.visualFocus ? 2 : 0
+          border.color: Theme.focusOutline
+          x: (slider.width - width) / 2
+          y: slider.visualPosition * (slider.height - height)
+          Behavior on color { ColorAnimation { duration: Theme.microMotion } }
+          Behavior on scale { NumberAnimation { duration: Theme.microMotion; easing.type: Theme.enterCurve } }
         }
       }
 
       Text {
-        width: track.width
+        width: 48
         horizontalAlignment: Text.AlignHCenter
         anchors.horizontalCenter: parent.horizontalCenter
-        text: Volume.muted ? "m" : Math.round(Volume.level * 100)
-        color: Theme.textColor
-        font.pixelSize: 14
+        text: !Volume.available ? "–" : Volume.muted ? "Muted" : Math.round(Volume.level * 100) + "%"
+        color: !Volume.available || Volume.muted ? Theme.textMuted : Theme.textColor
+        font.family: Theme.monoFont
+        font.pixelSize: Theme.textMeta
+        font.weight: Theme.weightMedium
       }
     }
   }

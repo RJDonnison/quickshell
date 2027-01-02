@@ -7,33 +7,53 @@ import qs.services
 
 Item {
     id: root
-    width: parent.width
-    height: column.implicitHeight
+    width: Theme.barSlot
+    height: column.implicitHeight + 12
+
+    Rectangle {
+        anchors.fill: parent
+        radius: Theme.cardRadius
+        color: clockMouse.pressed ? Theme.surfacePressed
+            : calendarPopup.menuVisible ? Theme.surfaceActive
+            : clockMouse.containsMouse ? Theme.surfaceHover
+            : "transparent"
+        Behavior on color { ColorAnimation { duration: Theme.microMotion } }
+    }
 
     Column {
         id: column
-        anchors.fill: parent
+        anchors.centerIn: parent
+        width: parent.width
+        spacing: 3
+        scale: Theme.reducedMotion ? 1 : (clockMouse.pressed ? 0.94 : clockMouse.containsMouse ? 1.03 : 1.0)
+        Behavior on scale { NumberAnimation { duration: Theme.microMotion; easing.type: Theme.enterCurve } }
 
         MaterialIcon {
-            width: parent.width
+            anchors.horizontalCenter: parent.horizontalCenter
             icon: "calendar_month"
-            size: 22
+            size: 18
+            color: calendarPopup.menuVisible ? Theme.accentColor : Theme.textMuted
+            Behavior on color { ColorAnimation { duration: Theme.microMotion } }
         }
 
         Text {
             id: clock
             width: parent.width
-            color: Theme.textColor
-            font.family: "JetBrains Mono"
-            font.pixelSize: 16
-            font.weight: Font.Medium
+            color: calendarPopup.menuVisible ? Theme.accentColor : Theme.textColor
+            font.family: Theme.monoFont
+            font.pixelSize: 14
+            font.weight: Theme.weightTitle
+            lineHeight: 0.95
             horizontalAlignment: Text.AlignHCenter
             text: String(Time.hours).padStart(2, "0") + "\n" + String(Time.minutes).padStart(2, "0")
+            Behavior on color { ColorAnimation { duration: Theme.microMotion } }
         }
     }
 
     MouseArea {
+        id: clockMouse
         anchors.fill: parent
+        hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: calendarPopup.menuVisible = !calendarPopup.menuVisible
     }
@@ -41,7 +61,6 @@ Item {
     PopupMenu {
         id: calendarPopup
         anchorItem: root
-        onCloseRequested: calendarPopup.menuVisible = false
 
         Calendar {}
     }

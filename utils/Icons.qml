@@ -104,6 +104,53 @@ Singleton {
         return Quickshell.iconPath(icon);
     }
 
+    function resolveIconSource(icon: string): string {
+        const value = String(icon || "").trim();
+        if (!value)
+            return "";
+        if (value.startsWith("/"))
+            return "file://" + value;
+        if (value.startsWith("file:"))
+            return value;
+        return Quickshell.iconPath(value, true);
+    }
+
+    function resolveNotificationIcon(entry): string {
+        if (!entry)
+            return "";
+        const explicit = resolveIconSource(entry.appIcon);
+        if (explicit)
+            return explicit;
+
+        const candidates = [];
+        const desktopEntry = String(entry.desktopEntry || "").trim();
+        if (desktopEntry) {
+            candidates.push(desktopEntry);
+            const bare = desktopEntry.replace(/\.desktop$/i, "");
+            if (bare && bare !== desktopEntry)
+                candidates.push(bare);
+        }
+        const appName = String(entry.appName || "").trim();
+        if (appName)
+            candidates.push(appName);
+
+        for (const candidate of candidates) {
+            const desktopIcon = DesktopEntries.heuristicLookup(candidate)?.icon;
+            const fromDesktop = resolveIconSource(desktopIcon);
+            if (fromDesktop)
+                return fromDesktop;
+            const direct = Quickshell.iconPath(candidate, true) || Quickshell.iconPath(candidate.toLowerCase(), true);
+            if (direct)
+                return direct;
+        }
+        return "";
+    }
+
+    function appInitial(name): string {
+        const match = String(name || "").trim().match(/[A-Za-z0-9]/);
+        return match ? match[0].toUpperCase() : "";
+    }
+
     function getAppCategoryIcon(name: string, fallback: string): string {
         for (const iconConfig of GlobalConfig.bar.workspaces.windowIcons)
             if (matchIconConfig(name, iconConfig))
